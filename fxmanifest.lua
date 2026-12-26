@@ -20,6 +20,11 @@ shared_script '@ox_lib/init.lua'
 client_script 'client.lua'
 server_script 'server.lua'
 
+ui_page 'web/index.html'
+
 files {
     'config.lua',
+    'web/index.html',
+    'web/style.css',
+    'web/app.js',
 }

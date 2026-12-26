@@ -4,6 +4,9 @@ local Config = {}
 Config.TextUI = "bridge"
 
 Config.WaitTime = 2000       -- Minimum time (ms) the screen stays black during a trip
+Config.FloorTime = 500       -- Extra ms per floor travelled (lobby to floor 20 = 10 seconds)
+Config.MaxTravelTime = 15000 -- Longest a trip can take (ms)
+Config.TravelDisplay = true  -- Show the floor display while the screen is black (lifts only, not long-distance teleports)
 Config.DefaultRadius = 1.0   -- Interaction radius for floors that don't set their own
 Config.ShowLockedFloors = true -- true: locked floors show greyed out with a lock; false: hide them
 Config.VersionCheck = true
@@ -25,6 +28,10 @@ Each elevator is a list of floors. Floor fields:
     menuFormat  string    "floorTop" (default: level as title) or "labelTop" (label as title)
     prompt      string    help text shown when standing here (default Config.Text.prompt)
     radius      number    interaction radius (default Config.DefaultRadius)
+    number      number    floor number used for trip time and the display (default: read from level)
+    event       string    client event fired on arrival while the screen is still black,
+                          before the teleport (e.g. a map that loads one floor's IPLs at a time)
+    eventData   any       passed to that event
 
 Access rules (all optional; a floor with none is open to everyone).
 They apply both to using the elevator from a floor and to travelling to it:
@@ -33,6 +40,9 @@ They apply both to using the elevator from a floor and to travelling to it:
     jobAndItem  boolean   when both jobs and items are set:
                           false (default) = a valid job OR an item, true = both
     citizenIDs  { "ABC12345" }           if set, the player's citizen ID must also be listed
+    export      { resource = "res", name = "exportName", args = { ... } }
+                          asks another resource: exports[res]:exportName(src, ...args) must return true.
+                          Only limits travelling TO the floor; anyone already there can still leave.
 
 Example:
     ExampleBuilding = {
@@ -364,4 +374,72 @@ Config.Elevators = {
     },
 
 }
+
+-- Von Crastenburg hotel (cfx_gn_von_hotel_rockford): 4 elevator shafts, lobby + 7 floors.
+-- The map only keeps one floor's interior loaded, so every stop fires its loadFloor event
+-- (0 = lobby, 1-7 = floor) before you're moved there.
+-- Floors 1-7 only open for people who rent or hold a key to a room on that floor
+-- (gldnrmz-apartments building 1; on-duty jobs in its Config.FloorAccess get in anywhere).
+-- The lobby is open to everyone.
+do
+    local HOTEL_EVENT = 'cfx_gn_von_hotel:loadFloor'
+    local FIRST_FLOOR_Z, FLOOR_HEIGHT = 47.79, 4.0
+    -- Headings face out of the lift. Upper floors measured in game (lifts 1-2 face 308, 3-4 face 129);
+    -- lobby worked out the same way (each pair faces the pair across the hall).
+    local shafts = {
+        { lobby = vec3(-1196.69, -173.20, 39.3), lobbyHeading = 241.7, floor = vec2(-1203.107, -190.874), heading = 308.12 },
+        { lobby = vec3(-1195.37, -170.59, 39.3), lobbyHeading = 241.7, floor = vec2(-1204.836, -188.378), heading = 308.12 },
+        { lobby = vec3(-1189.12, -173.94, 39.3), lobbyHeading = 61.7,  floor = vec2(-1199.180, -184.081), heading = 128.75 },
+        { lobby = vec3(-1190.58, -176.50, 39.3), lobbyHeading = 61.7,  floor = vec2(-1197.489, -186.582), heading = 128.75 },
+    }
+
+    for i, shaft in ipairs(shafts) do
+        local floors = {
+            {
+                coords = shaft.lobby, heading = shaft.lobbyHeading, radius = 1.5,
+                level = "Lobby", label = "Ground floor",
+                event = HOTEL_EVENT, eventData = 0,
+            },
+        }
+        for n = 1, 7 do
+            floors[#floors + 1] = {
+                coords = vec3(shaft.floor.x, shaft.floor.y, FIRST_FLOOR_Z + (n - 1) * FLOOR_HEIGHT),
+                heading = shaft.heading, radius = 1.5,
+                level = ("Floor %d"):format(n), label = "",
+                event = HOTEL_EVENT, eventData = n,
+                export = { resource = "gldnrmz-apartments", name = "canEnterFloor", args = { 1, n } },
+            }
+        end
+        Config.Elevators["VonCrastenburg" .. i] = floors
+    end
+end
+
+-- Wiwang hotel (map_wiwang_hotel): one lift, lobby + 20 floors, 3.80 m apart.
+-- The map loads each floor's interior by itself when you arrive, so no event is needed.
+-- Its own elevators.lua is turned off in its fxmanifest so there's only one prompt.
+-- Floors 1-20 only open for people who rent or hold a key to a room on that floor
+-- (gldnrmz-apartments building 2; on-duty jobs in its Config.FloorAccess get in anywhere).
+do
+    local floors = {
+        { coords = vec3(-819.82, -699.8, 28.07), heading = 90.22, radius = 1.5, level = "Lobby", label = "Ground floor" },
+    }
+    local stops = {
+        { -824.11, -717.47, 41.57, 223.66 }, { -824.11, -717.47, 45.36, 221.24 }, { -824.10, -717.47, 49.16, 221.29 },
+        { -824.09, -717.47, 52.96, 221.34 }, { -824.08, -717.47, 56.76, 221.75 }, { -824.07, -717.48, 60.56, 220.95 },
+        { -824.06, -717.48, 64.36, 221.71 }, { -824.06, -717.48, 68.16, 221.38 }, { -824.32, -717.23, 71.97, 223.36 },
+        { -824.27, -717.32, 75.77, 221.08 }, { -824.20, -717.39, 79.57, 220.42 }, { -824.12, -717.46, 83.37, 223.31 },
+        { -824.05, -717.53, 87.17, 219.96 }, { -824.05, -717.54, 90.96, 219.93 }, { -824.04, -717.54, 94.76, 220.04 },
+        { -823.97, -717.61, 98.57, 219.73 }, { -823.96, -717.62, 102.36, 219.90 }, { -823.95, -717.62, 106.16, 220.07 },
+        { -823.88, -717.69, 109.97, 219.83 }, { -823.81, -717.77, 113.77, 218.50 },
+    }
+    for n, stop in ipairs(stops) do
+        floors[#floors + 1] = {
+            coords = vec3(stop[1], stop[2], stop[3]), heading = stop[4], radius = 1.5,
+            level = ("Floor %d"):format(n), label = "",
+            export = { resource = "gldnrmz-apartments", name = "canEnterFloor", args = { 2, n } },
+        }
+    end
+    Config.Elevators.Wiwang = floors
+end
+
 return Config

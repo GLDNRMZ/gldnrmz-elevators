@@ -40,7 +40,7 @@ end
 -- Holds player data for one request so each floor check reuses it
 -- instead of asking the framework again.
 local function newContext(src)
-    return { src = src, items = {} }
+    return { src = src, items = {}, exports = {} }
 end
 
 local function getJob(ctx)
@@ -83,7 +83,36 @@ local function hasAnyItem(ctx, items)
     return false
 end
 
-local function canAccess(ctx, floor)
+-- floor.export = { resource, name, args }: asks another resource. Its export gets (src, ...args)
+-- and must return true. Anything else (false, an error, the resource not running) means no.
+local function passesExport(ctx, rule)
+    local key = ("%s:%s:%s"):format(rule.resource, rule.name, json.encode(rule.args or {}))
+    local cached = ctx.exports[key]
+    if cached ~= nil then return cached end
+
+    local result = false
+    if type(rule.resource) == "string" and type(rule.name) == "string" and GetResourceState(rule.resource) == "started" then
+        local ok, value = pcall(function()
+            local res = exports[rule.resource]
+            return res[rule.name](res, ctx.src, table.unpack(rule.args or {}))
+        end)
+        if ok then
+            result = value == true
+        else
+            lib.print.error(("Elevator access export %s:%s failed: %s"):format(rule.resource, rule.name, value))
+        end
+    end
+    ctx.exports[key] = result
+    return result
+end
+
+-- arriving: true when checking travel TO this floor. Export rules only limit arriving, so someone
+-- already on such a floor (by the stairs, or whose access just ended) can always ride back down.
+local function canAccess(ctx, floor, arriving)
+    if arriving and type(floor.export) == "table" and not passesExport(ctx, floor.export) then
+        return false
+    end
+
     if not isEmpty(floor.citizenIDs) then
         local identifier = getIdentifier(ctx)
         if not identifier or not lib.table.contains(floor.citizenIDs, identifier) then
@@ -119,7 +148,7 @@ lib.callback.register('gldnrmz-elevators:server:getAccess', function(src, elevat
 
     local access = {}
     for i, target in ipairs(Config.Elevators[elevatorId]) do
-        access[i] = i == floorIndex or canAccess(ctx, target)
+        access[i] = i == floorIndex or canAccess(ctx, target, true)
     end
     return access
 end)
@@ -134,7 +163,7 @@ lib.callback.register('gldnrmz-elevators:server:travel', function(src, elevatorI
     if not isNearFloor(src, from) then return false end
 
     local ctx = newContext(src)
-    if not canAccess(ctx, from) or not canAccess(ctx, to) then return false end
+    if not canAccess(ctx, from) or not canAccess(ctx, to, true) then return false end
 
     lastTrip[src] = now
 

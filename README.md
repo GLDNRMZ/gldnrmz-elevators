@@ -41,6 +41,9 @@ Everything lives in [config.lua](config.lua).
 |---|---|---|
 | `TextUI` | `"bridge"` | `"bridge"`, `"ox_lib"` or `"gldnrmz-ui"` |
 | `WaitTime` | `2000` | Minimum ms the screen stays black during a trip |
+| `FloorTime` | `500` | Extra ms per floor travelled, so longer rides take longer (20 floors = 10 s) |
+| `MaxTravelTime` | `15000` | Longest a trip can take, in ms |
+| `TravelDisplay` | `true` | Show a floor counter while the screen is black (lifts only; long-distance teleports just fade) |
 | `DefaultRadius` | `1.0` | Interaction radius when a floor doesn't set one |
 | `ShowLockedFloors` | `true` | Show locked floors greyed out instead of hiding them |
 | `VersionCheck` | `true` | Check GitHub for a newer version on start |
@@ -63,6 +66,12 @@ Config.Elevators = {
 }
 ```
 
+A floor can also set `event` (and `eventData`): a client event fired on arrival while the screen is still black, before the teleport. Use it for maps that only keep one floor's interior loaded (see the Von Crastenburg entries at the bottom of the config).
+
+```lua
+{ coords = vec3(100.0, 200.0, 50.0), level = "Floor 3", event = 'mymap:loadFloor', eventData = 3 },
+```
+
 | Field | Type | Description |
 |---|---|---|
 | `coords` | vector3 | **Required.** Button location and arrival point |
@@ -72,6 +81,9 @@ Config.Elevators = {
 | `menuFormat` | string | `"floorTop"` (default) or `"labelTop"` to swap title and description |
 | `prompt` | string | Help text when standing here |
 | `radius` | number | Interaction radius |
+| `number` | number | Floor number for the trip time and display (default: read from `level`, e.g. "Floor 12") |
+| `event` | string | Client event fired on arrival while the screen is black, before the teleport |
+| `eventData` | any | Passed to `event` |
 
 ### Access rules
 

@@ -1,0 +1,74 @@
+:root {
+    --lift-font: var(--font, 'Segoe UI', sans-serif);
+    --lift-display: var(--font-display, var(--lift-font));
+    --lift-bg: var(--bg-glass, rgb(16 19 24 / 0.88));
+    --lift-border: var(--border, rgb(255 255 255 / 0.08));
+    --lift-text: var(--text, #e8ecf1);
+    --lift-muted: var(--text-muted, #9aa4b2);
+    --lift-accent: var(--accent, #CFBB88);
+}
+
+html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
+
+.lift {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: 220px;
+    padding: 16px 18px 14px;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    background: var(--lift-bg);
+    border: 1px solid var(--lift-border);
+    border-radius: var(--radius, 10px);
+    box-shadow: var(--shadow-lg, 0 18px 48px rgb(0 0 0 / 0.5));
+    color: var(--lift-text);
+    font-family: var(--lift-font);
+    text-align: center;
+    opacity: 0;
+    transition: opacity 250ms ease;
+}
+.lift.show { opacity: 1; }
+.lift[hidden] { display: none; }
+
+.lift-title {
+    text-align: left;
+    font-size: var(--text-xs, 11px);
+    letter-spacing: var(--tracking-caps, 0.08em);
+    text-transform: uppercase;
+    color: var(--lift-muted);
+}
+/* Rail on the right: the arrow travels it over the whole ride, like a progress bar */
+.lift-rail { position: absolute; right: 16px; top: 14px; bottom: 14px; width: 18px; }
+.lift-rail::before {
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    border-radius: 1px;
+    background: rgb(255 255 255 / 0.08);
+}
+.lift-trail { position: absolute; left: 8px; width: 2px; height: 0; border-radius: 1px; background: var(--lift-accent); opacity: 0.6; }
+.lift-rail.up .lift-trail { bottom: 0; }
+.lift-rail.down .lift-trail { top: 0; }
+.lift-arrow { position: absolute; left: 0; top: 0; width: 18px; height: 18px; fill: var(--lift-accent); }
+
+.lift-floor {
+    margin: 6px 0 2px;
+    font-family: var(--lift-display);
+    font-size: 56px;
+    font-weight: var(--weight-bold, 700);
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+.lift-dest {
+    min-height: 1.3em;
+    font-size: var(--text-sm, 13px);
+    color: var(--lift-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+

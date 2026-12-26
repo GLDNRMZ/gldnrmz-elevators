@@ -3,6 +3,7 @@ local Config = require 'config'
 local INTERACT_KEY = 38 -- E
 local MENU_ID = 'gldnrmz_elevator_menu'
 local COLLISION_TIMEOUT = 5000
+local LIFT_RANGE = 60.0 -- floors further apart than this sideways are teleports, not a lift
 
 local Bridge = Config.TextUI == 'bridge' and exports.community_bridge:Bridge() or nil
 
@@ -85,15 +86,75 @@ local function refreshPoint(point)
     end)
 end
 
+-- Trip ---------------------------------------------------------------------
+
+-- "Floor 12" -> 12; floors can also set number = 12 themselves
+local function floorNumber(floor)
+    if floor.number then return floor.number end
+    local n = (floor.level or ''):match('(%-?%d+)')
+    return n and tonumber(n)
+end
+
+local function shortName(floor, index)
+    local n = floorNumber(floor)
+    if n then return tostring(n) end
+    local first = (floor.level or ''):match('%a')
+    return first and first:upper() or tostring(index)
+end
+
+-- How long the ride takes and which floors the display counts through.
+local function planTrip(elevatorId, fromIndex, toIndex)
+    local floors = Config.Elevators[elevatorId]
+    local from, to = floors[fromIndex], floors[toIndex]
+    local stops = {}
+
+    local a, b = floorNumber(from), floorNumber(to)
+    if a and b and a ~= b then
+        local step = b > a and 1 or -1
+        for n = a, b, step do stops[#stops + 1] = tostring(n) end
+    else
+        local step = toIndex > fromIndex and 1 or -1
+        for i = fromIndex, toIndex, step do stops[#stops + 1] = shortName(floors[i], i) end
+    end
+
+    local readable = true
+    for i = 2, #stops do
+        if stops[i] == stops[i - 1] then readable = false end
+    end
+
+    local floorsTravelled = #stops - 1
+    local duration = math.min(math.max(floorsTravelled * (Config.FloorTime or 0), Config.WaitTime), Config.MaxTravelTime or 15000)
+    local sideways = #(vec2(from.coords.x, from.coords.y) - vec2(to.coords.x, to.coords.y))
+
+    local destination = to.level or ('Floor %d'):format(toIndex)
+    if to.label and to.label ~= '' then destination = ('%s · %s'):format(destination, to.label) end
+
+    return {
+        duration = duration,
+        display = Config.TravelDisplay ~= false and readable and sideways <= LIFT_RANGE,
+        stops = stops,
+        up = to.coords.z >= from.coords.z,
+        destination = destination,
+    }
+end
+
 -- Teleport -----------------------------------------------------------------
 
-local function teleport(floor)
+local function teleport(floor, trip)
     local ped = cache.ped
     local coords = floor.coords
 
     DoScreenFadeOut(500)
     local fadeDeadline = GetGameTimer() + 1500
     while not IsScreenFadedOut() and GetGameTimer() < fadeDeadline do Wait(0) end
+
+    if trip.display then
+        SendNUIMessage({ action = 'start', title = Config.Text.menuTitle, stops = trip.stops, duration = trip.duration,
+            up = trip.up, destination = trip.destination })
+    end
+
+    -- Maps that stream one floor at a time load the destination here, while the screen is black
+    if floor.event then TriggerEvent(floor.event, floor.eventData) end
 
     local started = GetGameTimer()
     FreezeEntityPosition(ped, true)
@@ -108,9 +169,13 @@ local function teleport(floor)
         Wait(0)
     end
 
-    local remaining = Config.WaitTime - (GetGameTimer() - started)
+    local remaining = trip.duration - (GetGameTimer() - started)
     if remaining > 0 then Wait(remaining) end
 
+    if trip.display then
+        SendNUIMessage({ action = 'stop' })
+        Wait(250)
+    end
     FreezeEntityPosition(ped, false)
     DoScreenFadeIn(500)
 end
@@ -124,7 +189,7 @@ local function travel(point, toIndex)
 
     if allowed then
         hidePrompt()
-        teleport(Config.Elevators[point.elevatorId][toIndex])
+        teleport(Config.Elevators[point.elevatorId][toIndex], planTrip(point.elevatorId, point.floorIndex, toIndex))
     else
         notify(Config.Text.denied)
     end
@@ -242,4 +307,5 @@ AddEventHandler('onResourceStop', function(resource)
         FreezeEntityPosition(cache.ped, false)
         DoScreenFadeIn(0)
     end
+    SendNUIMessage({ action = 'stop' })
 end)
